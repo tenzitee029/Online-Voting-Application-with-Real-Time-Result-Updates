@@ -9,6 +9,7 @@ def lambda_handler(event, context):
     if not poll_id:
         return {'statusCode': 400, 'body': 'Missing pollId'}
 
+    # Cập nhật lại pollId mà connectionId này đang xem trong bảng Connections
     conn_table.update_item(
         Key={'connectionId': conn_id},
         UpdateExpression='SET pollId = :pid',

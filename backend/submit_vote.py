@@ -19,6 +19,7 @@ def lambda_handler(event, context):
             'body': json.dumps({'error': 'Thiếu voterId hoặc option'})
         }
 
+    # Kiểm tra poll tồn tại (404), đang mở (403) và lựa chọn hợp lệ (400)
     poll = polls_table.get_item(Key={'pollId': poll_id}).get('Item')
     if not poll:
         return {
@@ -39,6 +40,7 @@ def lambda_handler(event, context):
             'body': json.dumps({'error': 'Phương án không hợp lệ'})
         }
 
+    # Ghi có điều kiện (Conditional Write) vào bảng Votes để chặn bỏ phiếu trùng (409)
     try:
         votes_table.put_item(
             Item={
@@ -58,14 +60,17 @@ def lambda_handler(event, context):
             }
         raise
 
-    polls_table.update_item(
+    # Cộng đếm nguyên tử (Atomic Counter) +1 phiếu vào bảng Polls và lấy counts mới nhất
+    updated = polls_table.update_item(
         Key={'pollId': poll_id},
         UpdateExpression='ADD counts.#opt :inc',
         ExpressionAttributeNames={'#opt': option},
-        ExpressionAttributeValues={':inc': 1}
+        ExpressionAttributeValues={':inc': 1},
+        ReturnValues='ALL_NEW'
     )
+    counts = {k: int(v) for k, v in updated['Attributes'].get('counts', {}).items()}
     return {
         'statusCode': 200,
         'headers': {'Access-Control-Allow-Origin': '*'},
-        'body': json.dumps({'message': 'Bỏ phiếu thành công', 'pollId': poll_id})
+        'body': json.dumps({'message': 'Bỏ phiếu thành công', 'pollId': poll_id, 'counts': counts})
     }

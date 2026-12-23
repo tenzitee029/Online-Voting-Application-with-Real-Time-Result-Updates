@@ -305,7 +305,7 @@
 
   <script>
     const REST_URL = "https://ibsemojqgf.execute-api.us-east-1.amazonaws.com/prod";
-    const WS_URL = "wss://j53wzxhcsi.execute-api.us-east-1.amazonaws.com/prod/";
+    const WS_URL = "wss://j53wzxhcsi.execute-api.us-east-1.amazonaws.com/prod";
 
     const voterId = localStorage.getItem("voterId") || (() => {
       const id = "voter-" + Math.random().toString(36).slice(2, 10);
@@ -442,13 +442,18 @@
     }
 
     async function submitVote(pollId, option) {
-      const res = await fetch(`${REST_URL}/polls/${pollId}/vote`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ voterId, option })
-      });
-      const data = await res.json();
-      showToast(data.message || data.error, !res.ok);
+      try {
+        const res = await fetch(`${REST_URL}/polls/${pollId}/vote`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ voterId, option })
+        });
+        const data = await res.json();
+        showToast(data.message || data.error, !res.ok);
+        if (res.ok && data.counts) renderChart(data.counts);
+      } catch (err) {
+        showToast("Lỗi kết nối tới server", true);
+      }
     }
 
     loadPolls();
