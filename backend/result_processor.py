@@ -10,17 +10,21 @@ def lambda_handler(event, context):
     for record in event.get('Records', []):
         if record.get('eventName') not in ('INSERT', 'MODIFY'):
             continue
-        new_img = record.get('dynamodb', {}).get('NewImage', {})    
+
+        new_img = record.get('dynamodb', {}).get('NewImage', {})
         if 'pollId' not in new_img or 'counts' not in new_img:
             continue
+
         try:
             poll_id = new_img['pollId']['S']
             counts = {k: int(v['N']) for k, v in new_img['counts']['M'].items()}
         except (KeyError, ValueError, TypeError) as e:
             print(f"[ERROR] Invalid stream record: {e}")
             continue
+
         payload = json.dumps({'pollId': poll_id, 'counts': counts}).encode('utf-8')
 
+        # Query có phân trang qua GSI pollId-index để không sót kết nối khi đông người dùng
         conns = []
         query_kwargs = {
             'IndexName': 'pollId-index',
@@ -32,6 +36,7 @@ def lambda_handler(event, context):
             if 'LastEvaluatedKey' not in res:
                 break
             query_kwargs['ExclusiveStartKey'] = res['LastEvaluatedKey']
+
         sent_count = 0
         for c in conns:
             cid = c['connectionId']

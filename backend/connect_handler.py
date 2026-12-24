@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 conn_table = boto3.resource('dynamodb').Table('Connections')
 
 def lambda_handler(event, context):
-    # Lấy connectionId và pollId (nếu chưa chọn poll thì gán 'unassigned')
     conn_id = event['requestContext']['connectionId']
     params = event.get('queryStringParameters') or {}
     poll_id = params.get('pollId', 'unassigned')
@@ -15,4 +14,5 @@ def lambda_handler(event, context):
         'connectedAt': datetime.now(timezone.utc).isoformat(),
         'ttl': int(time.time()) + 86400
     })
+    print(f"[INFO] WS connected: {conn_id} pollId={poll_id}")
     return {'statusCode': 200}
