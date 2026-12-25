@@ -199,7 +199,40 @@
     #toast.show { opacity: 1; transform: translateY(0); }
     #toast.ok { background: #15803d; color: #fff; }
     #toast.err { background: var(--danger); color: #fff; }
-  </style>
+
+    .voter-id-group {
+        margin: 16px 0;
+    }
+
+    .voter-id-group label {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+        margin-bottom: 8px;
+    }
+
+    .voter-id-group input {
+        width: 100%;
+        padding: 12px;
+        border: 1px solid #d1d5db;
+        border-radius: 8px;
+        font-size: 14px;
+        box-sizing: border-box;
+    }
+
+    .voter-id-group input:focus {
+        outline: 2px solid #bfdbfe;
+        border-color: var(--primary);
+    }
+
+    .voter-id-group small {
+        display: block;
+        margin-top: 6px;
+        font-size: 12px;
+        color: #6b7280;
+    }
+
+</style>
 </head>
 <body>
   <div class="container">
@@ -241,7 +274,21 @@
           </div>
         </div>
 
-        <div id="vote-buttons"></div>
+<div class="voter-id-group">
+    <label for="voterIdInput">Mã cử tri / MSSV</label>
+    <input
+        type="text"
+        id="voterIdInput"
+        placeholder="Nhập mã cử tri hoặc MSSV"
+        maxlength="64"
+        autocomplete="off"
+    >
+    <small>
+        Nếu bỏ trống, hệ thống sẽ sử dụng mã cử tri tự động.
+    </small>
+</div>
+
+<div id="vote-buttons"></div>
 
         <div class="chart-wrap">
           <canvas id="chart"></canvas>
@@ -256,9 +303,10 @@
 
   <script>
     // === CẤU HÌNH AWS ===
-    const REST_URL = "https://ibsemojqgf.execute-api.us-east-1.amazonaws.com/prod";
-    const WS_URL = "wss://j53wzxhcsi.execute-api.us-east-1.amazonaws.com/prod";
-    const COGNITO_DOMAIN = "https://us-east-1bq6kq7ip8.auth.us-east-1.amazoncognito.com"; 
+    const REST_URL = "https://yxyd3wnzme.execute-api.us-east-1.amazonaws.com/prod";
+    const WS_URL = "wss://2mshzmtomj.execute-api.us-east-1.amazonaws.com/prod";
+    const COGNITO_DOMAIN = "<COGNITO_DOMAIN>";
+    const COGNITO_CLIENT_ID = "<COGNITO_CLIENT_ID>";
     const REDIRECT_URI = window.location.origin + window.location.pathname;
 
     // === XỬ LÝ ĐĂNG NHẬP COGNITO HOSTED UI (Implicit Grant -> id_token) ===
@@ -282,6 +330,7 @@
     })();
 
     function getIdToken() {
+      if (!cognitoConfigured()) return null;
       const token = sessionStorage.getItem("idToken");
       if (!token) return null;
       const claims = parseJwt(token);
@@ -307,6 +356,14 @@
       const token = getIdToken();
       const btn = document.getElementById("auth-btn");
       const display = document.getElementById("voter-display");
+
+      if (!cognitoConfigured()) {
+        btn.style.display = "none";
+        display.textContent = "Định danh bằng mã cử tri / MSSV";
+        return;
+      }
+
+      btn.style.display = "";
       if (token) {
         const claims = parseJwt(token) || {};
         display.textContent = claims.email || claims.sub || "Đã đăng nhập";
@@ -341,6 +398,21 @@
       localStorage.setItem("voterId", id);
       return id;
     })();
+
+    // Dinh danh cu tri
+    function getVoterId() {
+        const input = document.getElementById("voterIdInput");
+        const voterId = (input?.value || "")
+            .trim()
+            .toLowerCase();
+        if (!voterId) {
+            return fallbackVoterId;
+        }
+        if (!/^[a-z0-9_-]{1,64}$/.test(voterId)) {
+            throw new Error("Mã cử tri không hợp lệ");
+        }
+        return voterId;
+    }
 
     let chart, ws, reconnectTimer;
     let currentPollId = "";
@@ -529,7 +601,13 @@
       const buttons = document.querySelectorAll("#vote-buttons button");
       buttons.forEach(b => { b.disabled = true; });
       try {
-        const body = getIdToken() ? { option } : { voterId: fallbackVoterId, option };
+        let body;
+
+        try {
+          body = getIdToken() ? { option } : { voterId: getVoterId(), option };
+        } catch (error) {
+          return showToast(error.message, true);
+        }
         const res = await fetch(`${REST_URL}/polls/${pollId}/vote`, {
           method: "POST",
           headers: getAuthHeaders(),

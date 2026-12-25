@@ -1,4 +1,4 @@
-import json, boto3, random, time, uuid
+import json, boto3, random, time, uuid, re
 from datetime import datetime, timezone
 from decimal import Decimal
 from botocore.exceptions import ClientError, BotoCoreError
@@ -47,7 +47,18 @@ def lambda_handler(event, context):
     request_context = event.get('requestContext') or {}
     authorizer = request_context.get('authorizer') or {}
     claims = authorizer.get('claims') or {}
-    voter_id = str(claims.get('sub') or body.get('voterId') or '').strip()
+    # Dinh danh Cognito neu co, nguoc lai dung ma cu tri / MSSV
+    cognito_sub = claims.get('sub')
+
+    if cognito_sub:
+        voter_id = str(cognito_sub).strip()
+    else:
+        raw_voter_id = body.get('voterId')
+        if not isinstance(raw_voter_id, str):
+            return _resp(400, {'error': 'Mã cử tri phải là chuỗi ký tự'})
+        voter_id = raw_voter_id.strip().lower()
+        if not re.fullmatch(r'[a-z0-9_-]{1,64}', voter_id):
+            return _resp(400, {'error': 'Mã cử tri không hợp lệ'})
     option = str(body.get('option') or '').strip()
     if not voter_id or not option:
         return _resp(400, {'error': 'Thiếu voterId hoặc option'})
